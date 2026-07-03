@@ -1,106 +1,15 @@
-<!DOCTYPE html>
-<html>
-<head>
-<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
-<title>Mini RTS</title>
-<style>
-body{margin:0;overflow:hidden;background:#142414;color:white;font-family:Arial;touch-action:none}
-canvas{display:block}
-#ui{position:fixed;top:8px;left:8px;right:8px;background:#0009;padding:8px;border-radius:10px;font-size:13px;z-index:2}
-button{padding:7px;margin:3px;border:0;border-radius:6px;font-weight:bold}
-</style>
-</head>
-<body>
-<div id="ui">
-<b>Mini RTS</b><br>
-Mineralien: <span id="m">150</span>
-<button onclick="worker()">Arbeiter 50</button>
-<button onclick="soldier()">Soldat 75</button><br>
-Tippe Einheit = wählen · Tippe Ziel = bewegen/angreifen
-</div>
-<canvas id="c"></canvas>
-<script>
-const c=document.getElementById("c"),x=c.getContext("2d");
-function R(){c.width=innerWidth;c.height=innerHeight}onresize=R;R();
-
-let minerals=150,sel=null,msg="";
-let base={x:90,y:innerHeight*.55,r:35,hp:600,max:600};
-let ebase={x:innerWidth-90,y:innerHeight*.48,r:38,hp:750,max:750};
-let units=[],enemies=[],rocks=[];
-
-function unit(t,x,y){return{t,x,y,tx:x,ty:y,r:t=="w"?10:13,hp:t=="w"?50:100,max:t=="w"?50:100,spd:t=="w"?1.3:1.1,dmg:t=="w"?4:13,range:t=="w"?22:85,cd:0,target:null,mine:null,carry:0}}
-function enemy(x,y){return{x,y,r:12,hp:80,max:80,spd:.8,dmg:8,range:24,cd:0,target:null}}
-
-function reset(){
-minerals=150;sel=null;msg="";
-base.x=90;base.y=innerHeight*.55;base.hp=base.max;
-ebase.x=innerWidth-90;ebase.y=innerHeight*.48;ebase.hp=ebase.max;
-units=[unit("w",base.x+55,base.y-18),unit("w",base.x+55,base.y+18)];
-enemies=[enemy(ebase.x-55,ebase.y-55),enemy(ebase.x-55,ebase.y),enemy(ebase.x-55,ebase.y+55)];
-rocks=[{x:base.x+120,y:base.y-60,a:500,r:18},{x:base.x+145,y:base.y,a:500,r:18},{x:base.x+120,y:base.y+60,a:500,r:18}];
-}
-reset();
-
-function worker(){if(minerals>=50&&!msg){minerals-=50;units.push(unit("w",base.x+60,base.y))}}
-function soldier(){if(minerals>=75&&!msg){minerals-=75;units.push(unit("s",base.x+70,base.y))}}
-
-c.onpointerdown=e=>{
-if(msg){reset();return}
-let p={x:e.clientX,y:e.clientY};
-let u=hit(units,p);if(u){sel=u;return}
-if(!sel)return;
-let en=hit(enemies,p),ro=hit(rocks,p);
-if(en){sel.target=en;sel.mine=null}
-else if(D(p,ebase)<ebase.r+25){sel.target=ebase;sel.mine=null}
-else if(ro&&sel.t=="w"){sel.mine=ro;sel.target=null}
-else{sel.tx=p.x;sel.ty=p.y;sel.target=null;sel.mine=null}
-};
-
-function hit(arr,p){for(let i=arr.length-1;i>=0;i--)if(D(p,arr[i])<arr[i].r+14)return arr[i];return null}
-function D(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
-function move(o,t,s){let d=D(o,t);if(d>2){o.x+=(t.x-o.x)/d*s;o.y+=(t.y-o.y)/d*s}}
-function attack(a,t){let d=D(a,t);if(d>a.range)move(a,t,a.spd);else if(a.cd<=0){t.hp-=a.dmg;a.cd=a.t=="s"?30:42}}
-
-function update(){
-if(msg)return;
-for(let u of units){
-if(u.cd>0)u.cd--;
-if(u.mine&&u.t=="w"){
-if(u.carry==0){move(u,u.mine,u.spd);if(D(u,u.mine)<22&&u.mine.a>0){u.mine.a-=10;u.carry=10}}
-else{move(u,base,u.spd);if(D(u,base)<base.r+8){minerals+=u.carry;u.carry=0}}
-}else if(u.target&&u.target.hp>0)attack(u,u.target);
-else move(u,{x:u.tx,y:u.ty},u.spd);
-}
-if(Math.random()<.006&&ebase.hp>0)enemies.push(enemy(ebase.x-50,ebase.y+Math.random()*80-40));
-for(let e of enemies){
-if(e.cd>0)e.cd--;
-let t=base,bd=D(e,base);
-for(let u of units){let d=D(e,u);if(d<bd){bd=d;t=u}}
-attack(e,t);
-}
-units=units.filter(u=>u.hp>0);enemies=enemies.filter(e=>e.hp>0);rocks=rocks.filter(r=>r.a>0);
-if(sel&&sel.hp<=0)sel=null;
-if(base.hp<=0)msg="Niederlage - tippen zum Neustart";
-if(ebase.hp<=0)msg="Sieg - tippen zum Neustart";
-document.getElementById("m").innerText=Math.floor(minerals);
-}
-
-function bar(o,w){x.fillStyle="#000";x.fillRect(o.x-w/2,o.y-o.r-12,w,5);x.fillStyle="#5f6";x.fillRect(o.x-w/2,o.y-o.r-12,w*Math.max(0,o.hp/o.max),5)}
-function draw(){
-x.clearRect(0,0,c.width,c.height);
-x.fillStyle="#183018";x.fillRect(0,0,c.width,c.height);
-for(let gx=0;gx<c.width;gx+=40){x.strokeStyle="#ffffff12";x.beginPath();x.moveTo(gx,0);x.lineTo(gx,c.height);x.stroke()}
-for(let gy=0;gy<c.height;gy+=40){x.beginPath();x.moveTo(0,gy);x.lineTo(c.width,gy);x.stroke()}
-for(let r of rocks){x.fillStyle="#42d9ff";x.beginPath();x.arc(r.x,r.y,r.r,0,7);x.fill()}
-x.fillStyle="#3378ff";x.beginPath();x.arc(base.x,base.y,base.r,0,7);x.fill();bar(base,70);
-x.fillStyle="#c33";x.beginPath();x.arc(ebase.x,ebase.y,ebase.r,0,7);x.fill();bar(ebase,70);
-for(let u of units){x.fillStyle=u.t=="w"?"#7fc7ff":"#eee";x.beginPath();x.arc(u.x,u.y,u.r,0,7);x.fill();bar(u,30);if(u==sel){x.strokeStyle="#fff";x.lineWidth=2;x.beginPath();x.arc(u.x,u.y,u.r+7,0,7);x.stroke()}}
-for(let e of enemies){x.fillStyle="#f44";x.beginPath();x.arc(e.x,e.y,e.r,0,7);x.fill();bar(e,30)}
-if(msg){x.fillStyle="#000b";x.fillRect(0,0,c.width,c.height);x.fillStyle="white";x.font="24px Arial";x.textAlign="center";x.fillText(msg,c.width/2,c.height/2)}
-}
-
-function loop(){update();draw();requestAnimationFrame(loop)}
-loop();
-</script>
-</body>
-</html>
+<!doctype html><html><head><meta name=viewport content="width=device-width,initial-scale=1,user-scalable=no"><style>body{margin:0;overflow:hidden;background:#152515;color:white;font-family:Arial}#u{position:fixed;top:8px;left:8px;background:#0009;padding:8px;border-radius:8px}button{margin:2px;padding:6px}canvas{display:block}</style></head><body><div id=u><b>Mini RTS v0.1</b><br>Mineralien <span id=m>150</span><br><button onclick=bw()>Arbeiter 50</button><button onclick=bs()>Soldat 75</button><br>Tippen: wählen / bewegen / angreifen</div><canvas id=c></canvas><script>
+c.width=innerWidth;c.height=innerHeight;g=c.getContext("2d");let M=150,S=null,msg="",B={x:80,y:c.height*.55,r:35,h:500},E={x:c.width-80,y:c.height*.5,r:35,h:650},U=[],Z=[],R=[];
+function d(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}function mv(a,b,s){let q=d(a,b);if(q>2){a.x+=(b.x-a.x)/q*s;a.y+=(b.y-a.y)/q*s}}
+function nu(t,x,y){return{t,x,y,tx:x,ty:y,r:t?12:9,h:t?90:45,sp:t?1:1.3,d:t?12:4,rg:t?80:20,cd:0,tg:0,mn:0,ca:0}}
+function nz(x,y){return{x,y,r:11,h:70,sp:.75,d:7,rg:22,cd:0}}
+function init(){U=[nu(0,B.x+55,B.y-15),nu(0,B.x+55,B.y+15)];Z=[nz(E.x-50,E.y-35),nz(E.x-50,E.y+35)];R=[{x:B.x+120,y:B.y-50,r:18,a:400},{x:B.x+140,y:B.y+20,r:18,a:400}]}
+init();function bw(){if(M>=50){M-=50;U.push(nu(0,B.x+55,B.y))}}function bs(){if(M>=75){M-=75;U.push(nu(1,B.x+65,B.y))}}
+function hit(A,p){for(let i=A.length-1;i>=0;i--)if(d(A[i],p)<A[i].r+15)return A[i]}
+c.onpointerdown=e=>{let p={x:e.clientX,y:e.clientY};if(msg){location.reload()}let u=hit(U,p);if(u){S=u;return}if(!S)return;let z=hit(Z,p),r=hit(R,p);if(z){S.tg=z;S.mn=0}else if(d(p,E)<50){S.tg=E;S.mn=0}else if(r&&!S.t){S.mn=r;S.tg=0}else{S.tx=p.x;S.ty=p.y;S.tg=0;S.mn=0}}
+function atk(a,b){let q=d(a,b);if(q>a.rg)mv(a,b,a.sp);else if(a.cd<1){b.h-=a.d;a.cd=35}}
+function up(){if(msg)return;for(let u of U){if(u.cd>0)u.cd--;if(u.mn){if(!u.ca){mv(u,u.mn,u.sp);if(d(u,u.mn)<22&&u.mn.a>0){u.mn.a-=10;u.ca=10}}else{mv(u,B,u.sp);if(d(u,B)<40){M+=u.ca;u.ca=0}}}else if(u.tg&&u.tg.h>0)atk(u,u.tg);else mv(u,{x:u.tx,y:u.ty},u.sp)}if(Math.random()<.005)Z.push(nz(E.x-45,E.y+Math.random()*70-35));for(let z of Z){if(z.cd>0)z.cd--;let t=B,bd=d(z,B);for(let u of U){let q=d(z,u);if(q<bd){bd=q;t=u}}atk(z,t)}U=U.filter(x=>x.h>0);Z=Z.filter(x=>x.h>0);R=R.filter(x=>x.a>0);if(B.h<=0)msg="Niederlage";if(E.h<=0)msg="Sieg";m.textContent=M|0}
+function bar(o,w){g.fillStyle="#000";g.fillRect(o.x-w/2,o.y-o.r-10,w,4);g.fillStyle="#6f6";g.fillRect(o.x-w/2,o.y-o.r-10,w*Math.max(0,o.h/(o==B?500:o==E?650:o.t?90:70)),4)}
+function dr(){g.fillStyle="#183018";g.fillRect(0,0,c.width,c.height);for(let r of R){g.fillStyle="#3df";g.beginPath();g.arc(r.x,r.y,r.r,0,7);g.fill()}g.fillStyle="#37f";g.beginPath();g.arc(B.x,B.y,B.r,0,7);g.fill();bar(B,70);g.fillStyle="#c33";g.beginPath();g.arc(E.x,E.y,E.r,0,7);g.fill();bar(E,70);for(let u of U){g.fillStyle=u.t?"#eee":"#8cf";g.beginPath();g.arc(u.x,u.y,u.r,0,7);g.fill();bar(u,28);if(u==S){g.strokeStyle="#fff";g.beginPath();g.arc(u.x,u.y,u.r+6,0,7);g.stroke()}}for(let z of Z){g.fillStyle="#f44";g.beginPath();g.arc(z.x,z.y,z.r,0,7);g.fill();bar(z,28)}if(msg){g.fillStyle="#000b";g.fillRect(0,0,c.width,c.height);g.fillStyle="#fff";g.font="30px Arial";g.textAlign="center";g.fillText(msg,c.width/2,c.height/2)}}
+setInterval(()=>{up();dr()},16)
+</script></body></html>
